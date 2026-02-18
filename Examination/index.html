@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <title>Modern Villa VR Experience</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- A-Frame Library -->
+    <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+    <!-- A-Frame Extras for Animation & Controls -->
+    <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
+    <!-- Physics System (Required for some interactions) -->
+    <script
+        src="https://cdn.jsdelivr.net/gh/n5ro/aframe-physics-system@v4.0.1/dist/aframe-physics-system.min.js"></script>
+
+    <script>
+
+
+
+        AFRAME.registerComponent('water-motion', {
+            schema: {
+                speed: { type: 'number', default: 2.0 },
+                amplitude: { type: 'number', default: 0.1 },
+            },
+            tick: function (time, timeDelta) {
+                const mesh = this.el.getObject3D('mesh');
+                if (!mesh || !mesh.geometry) return;
+
+                const position = mesh.geometry.attributes.position;
+                if (!position) return;
+
+                // Time in seconds
+                const t = time / 1000 * this.data.speed;
+
+                // Loop through vertices to create a ripple wave
+                for (let i = 0; i < position.count; i++) {
+                    const x = position.getX(i);
+                    const y = position.getY(i);
+                    // Calculate Z (normal direction for the plane)
+                    // Combine sine and cosine for a wave pattern
+                    const z = Math.sin(x * 2 + t) * this.data.amplitude +
+                        Math.cos(y * 2 + t) * this.data.amplitude;
+
+                    position.setZ(i, z);
+                }
+
+                position.needsUpdate = true;
+            }
+        });
+        // Custom Component: Vertical Controls (Elevator)
+        // Allows the user to move the camera up (E) and down (Q)
+        AFRAME.registerComponent('vertical-controls', {
+            schema: { speed: { type: 'number', default: 0.2 } },
+            init: function () {
+                this.keys = {};
+                this.onKeyDown = this.onKeyDown.bind(this);
+                this.onKeyUp = this.onKeyUp.bind(this);
+                window.addEventListener('keydown', this.onKeyDown);
+                window.addEventListener('keyup', this.onKeyUp);
+            },
+            remove: function () {
+                window.removeEventListener('keydown', this.onKeyDown);
+                window.removeEventListener('keyup', this.onKeyUp);
+            },
+            onKeyDown: function (e) { this.keys[e.code] = true; },
+            onKeyUp: function (e) { this.keys[e.code] = false; },
+            tick: function (time, delta) {
+                if (!delta) return;
+                const speed = this.data.speed * (delta / 16); // Normalize for frame rate
+                const pos = this.el.object3D.position;
+
+                if (this.keys['KeyE']) {
+                    pos.y += speed;
+                }
+                if (this.keys['KeyQ']) {
+                    pos.y -= speed;
+                }
+
+                // Prevent going below ground
+                if (pos.y < 0.5) pos.y = 0.5;
+            }
+        });
+
+        // Custom Component: Simple Rotation (for fans or showcase items)
+        AFRAME.registerComponent('spin-slow', {
+            tick: function (time, timeDelta) {
+                this.el.object3D.rotation.y += 0.005;
+            }
+        });
+    </script>
+
+    <!-- UI Overlay Styles -->
+    <style>
+        .controls-overlay {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: rgba(30, 30, 30, 0.85);
+            color: #fffaee;
+            padding: 12px 24px;
+            border-radius: 30px;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 14px;
+            z-index: 1000;
+            display: flex;
+            gap: 20px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+            pointer-events: none;
+            user-select: none;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .key-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .key {
+            color: #ffaa00;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+
+        .label {
+            opacity: 0.9;
+            font-weight: 500;
+        }
+
+        .separator {
+            width: 1px;
+            background-color: rgba(255, 255, 255, 0.2);
+            height: 16px;
+            align-self: center;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Controls Overlay -->
+    <div class="controls-overlay">
+        <div class="key-group">
+            <span class="key">WASD</span><span class="label">Move</span>
+        </div>
+        <div class="separator"></div>
+        <div class="key-group">
+            <span class="key">Mouse</span><span class="label">Look</span>
+        </div>
+        <div class="separator"></div>
+        <div class="key-group">
+            <span class="key">E</span><span class="label">Fly Up</span>
+        </div>
+        <div class="separator"></div>
+        <div class="key-group">
+            <span class="key">Q</span><span class="label">Fly Down</span>
+        </div>
+    </div>
+    <!-- 
+      RENDERER SETTINGS:
+      colorManagement: true -> Makes colors look realistic/correct
+      physicallyCorrectLights: true -> Makes light interact naturally with models
+      shadows: true -> Enables shadows
+    -->
+    <a-scene renderer="colorManagement: true; physicallyCorrectLights: true; antialias: true" shadow="type: pcfsoft"
+        fog="type: exponential; color: #dbecf9; density: 0.005">
+
+
+
+        <!-- ================= ASSETS (Loading Room) ================= -->
+        <a-assets timeout="10000">
+            <a-asset-item id="house-model" src="assets/models/house.glb" crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="car-model-0" src="assets/models/car.glb" crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="car-model-1" src="assets/models/car1.glb" crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="car-model-2" src="assets/models/car2.glb" crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="car-model-3" src="assets/models/car3.glb" crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="solar-model" src="assets/models/solarpanel.glb" crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="shed-model" src="assets/models/Storageshed.glb" crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="tennis-model" src="assets/models/tenniscourt.glb" crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="cabin-model" src="assets/models/cabinshed.glb" crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="dog-model" src="assets/models/dog1.glb" crossorigin="anonymous"></a-asset-item>
+
+            <a-asset-item id="helicopter-model" src="assets/models/helicopter.glb"
+                crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="barn-model" src="assets/models/barn.glb" crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="men-model" src="assets/models/men.glb" crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="motorcycle-model" src="assets/models/motorcycle.glb"
+                crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="bicycle-model" src="assets/models/bicycle.glb" crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="motorcycle1-model" src="assets/models/motorcycle1.glb"
+                crossorigin="anonymous"></a-asset-item>
+            <a-asset-item id="tree-model" src="assets/models/tree.gltf" crossorigin="anonymous"></a-asset-item>
+
+            <img id="sky-texture" src="assets/images/sky-lake.jpeg" crossorigin="anonymous">
+            <img id="water-texture" src="assets/images/pool-water.jpeg" crossorigin="anonymous">
+            <img id="grass-texture" src="assets/images/grass.jpeg" crossorigin="anonymous">
+
+            <img id="tile-texture" src="assets/images/tile-floor.jpeg" crossorigin="anonymous">
+            <img id="concrete-texture" src="assets/images/concrete.jpeg" crossorigin="anonymous">
+            <img id="wood-texture" src="assets/images/dark-wood.jpeg" crossorigin="anonymous">
+            <img id="wall-texture" src="assets/images/wall-interior.jpeg" crossorigin="anonymous">
+            <img id="road-texture" src="assets/images/pavers.jpeg" crossorigin="anonymous">
+        </a-assets>
+
+        <!-- ================= ENVIRONMENT ================= -->
+        <!-- Sky -->
+        <a-sky src="#sky-texture" rotation="0 -90 0"></a-sky>
+
+        <!-- Grass Ground Plane (Large area) -->
+        <a-plane position="0 0 0" rotation="-90 0 0" width="100" height="100"
+            material="src: #grass-texture; repeat: 50 50; roughness: 1" shadow="receive: true"></a-plane>
+
+        <!-- ================= ROADS & PATHS ================= -->
+        <a-entity id="roads" position="0 0.02 0">
+            <!-- Main Driveway (Long road from 'entrance' to garage) -->
+            <a-box position="-25 0 30" width="10" height="0.1" depth="40"
+                material="src: #road-texture; repeat: 4 20; roughness: 0.8" shadow="receive: true"></a-box>
+
+            <!-- Garage Parking Area -->
+            <a-box position="-25 0 10" width="14" height="0.1" depth="15" material="src: #road-texture; repeat: 5 5"
+                shadow="receive: true"></a-box>
+
+            <!-- Walkway connecting Garage area to Natatorium -->
+            <a-box position="-10 0 5" width="20" height="0.1" depth="3" rotation="0 -15 0"
+                material="src: #road-texture; repeat: 10 1" shadow="receive: true"></a-box>
+
+            <!-- Walkway connecting to Main House -->
+            <a-box position="5 0 -5" width="4" height="0.1" depth="20" rotation="0 0 0"
+                material="src: #road-texture; repeat: 2 10" shadow="receive: true"></a-box>
+        </a-entity>
+
+
+        <!-- ================= THE VILLA ================= -->
+        <!-- Main House Model -->
+        <!-- Adjust position 'y' if house is floating or underground -->
+        <a-entity id="main-house" gltf-model="#house-model" position="-20.414 3.416 -5.022" scale="2.5 2.5 2.5"
+            shadow="cast: true; receive: true"></a-entity>
+
+
+
+
+        <!-- ================= EXTERIOR FEATURES ================= -->
+        <!-- 1. The Car -->
+        <!-- 1. The Car Models -->
+        <!-- Car 0 (Original) -->
+        <a-entity id="car-0" gltf-model="#car-model-0" position="-7.659 0.1 5.600" rotation="0 -13.7 0"
+            scale="0.01 0.01 0.01" shadow="cast: true"></a-entity>
+
+        <!-- Car 1 (New) -->
+        <a-entity id="car-1" gltf-model="#car-model-1" position="-5.303 0.651 5.662" rotation="0 -14.6 0"
+            scale="0.02 0.02 0.02" shadow="cast: true"></a-entity>
+
+        <!-- Car 2 (New) -->
+        <a-entity id="car-2" gltf-model="#car-model-2" position="4.678 0.1 1.515" rotation="0 347.3 0"
+            scale="1.07 1.07 1.07" shadow="cast: true"></a-entity>
+
+        <!-- Car 3 (New) -->
+        <a-entity id="car-3" gltf-model="#car-model-3" position="-2.768 0.1 6.250" rotation="0 -10.9 0"
+            scale="0.45 0.45 0.45" shadow="cast: true"></a-entity>
+
+        <!-- ================= SOLAR PANELS ================= -->
+        <!-- Placed near house for easy access -->
+        <a-entity id="solar-1" gltf-model="#solar-model" position="-17.749 4.460 -7.505" scale="3.62 3.62 3.62"
+            shadow="cast: true"></a-entity>
+        <a-entity id="solar-2" gltf-model="#solar-model" position="-10.587 2.924 -3.297" scale="3.62 3.62 3.62"
+            shadow="cast: true"></a-entity>
+        <a-entity id="solar-3" gltf-model="#solar-model" position="-10.554 3.037 -7.587" scale="3.62 3.62 3.62"
+            shadow="cast: true"></a-entity>
+        <a-entity id="solar-4" gltf-model="#solar-model" position="-25.109 6.216 -3.171" scale="3.55 3.55 3.55"
+            shadow="cast: true"></a-entity>
+        <a-entity id="solar-5" gltf-model="#solar-model" position="-25.153 6.196 -7.472" scale="3.61 3.61 3.61"
+            shadow="cast: true"></a-entity>
+        <a-entity id="solar-6" gltf-model="#solar-model" position="-17.736 4.467 -3.048" scale="3.77 3.77 3.77"
+            shadow="cast: true"></a-entity>
+
+        <!-- ================= STORAGE SHED ================= -->
+        <a-entity id="shed" gltf-model="#shed-model" position="5.211 -0.111 -19.426" scale="6.69 6.69 6.69"
+            shadow="cast: true"></a-entity>
+
+        <!-- ================= SPORTS & EXTRA ================= -->
+        <a-entity id="tennis" gltf-model="#tennis-model" position="26.266 0.1 31.072" scale="1.46 1.46 1.46"
+            shadow="cast: true"></a-entity>
+        <a-entity id="cabin" gltf-model="#cabin-model" position="-31.663 0.264 41.425" scale="17.32 17.32 17.32"
+            shadow="cast: true"></a-entity>
+
+        <!-- ================= ANIMALS ================= -->
+        <a-entity id="dog-1" gltf-model="#dog-model" position="-24.569 0.748 40.209" scale="0.016 0.016 0.016"
+            shadow="cast: true"></a-entity>
+        <a-entity id="dog-2" gltf-model="#dog-model" position="-23.784 0.358 42.372" scale="0.01 0.01 0.01"
+            shadow="cast: true"></a-entity>
+        <a-entity id="dog-3" gltf-model="#dog-model" position="-26.700 0.539 41.969" scale="0.01 0.01 0.01"
+            shadow="cast: true"></a-entity>
+        <a-entity id="dog-4" gltf-model="#dog-model" position="-25.297 0.542 43.359" scale="0.01 0.01 0.01"
+            shadow="cast: true"></a-entity>
+        <a-entity id="dog-5" gltf-model="#dog-model" position="3.953 0.550 -13.044" scale="0.011 0.011 0.011"
+            shadow="cast: true"></a-entity>
+
+        <!-- ================= NEW VEHICLES & BUILDINGS ================= -->
+        <a-entity id="helicopter" gltf-model="#helicopter-model" position="30.894 0 7.862" scale="5.726 5.726 5.726"
+            shadow="cast: true"></a-entity>
+        <a-entity id="barn" gltf-model="#barn-model" position="-50 0 30" scale="1.557 1.557 1.557"
+            shadow="cast: true"></a-entity>
+
+        <a-entity id="men" gltf-model="#men-model" position="-10.271 1.226 4.374" scale="0.543 0.543 0.543"
+            shadow="cast: true"></a-entity>
+
+
+        <a-entity id="motorcycle-1" gltf-model="#motorcycle-model" position="-19.537 0 13.268" scale="0.022 0.022 0.022"
+            shadow="cast: true"></a-entity>
+        <a-entity id="bicycle" gltf-model="#bicycle-model" position="-20.462 0.178 6.656" scale="0.704 0.704 0.704"
+            shadow="cast: true"></a-entity>
+        <a-entity id="motorcycle-2" gltf-model="#motorcycle1-model" position="-19.931 0.304 10"
+            scale="0.201 0.201 0.201" shadow="cast: true"></a-entity>
+
+        <!-- 3. Trees (Instanced for performance) -->
+        <!-- Front Left Cluster -->
+        <a-entity id="tree-1" gltf-model="#tree-model" position="-17.375 0 11.976" scale="1 1 1"
+            shadow="cast: true"></a-entity>
+        <a-entity id="tree-4" gltf-model="#tree-model" position="-18.838 0 20" scale="1.3 1.3 1.3" rotation="0 45 0"
+            shadow="cast: true"></a-entity>
+        <a-entity id="tree-5" gltf-model="#tree-model" position="-7.824 0.716 -7.125" scale="0.9 0.9 0.9"
+            rotation="0 15 0" shadow="cast: true"></a-entity>
+
+        <!-- Front Right Cluster -->
+        <a-entity id="tree-6" gltf-model="#tree-model" position="18 0 12" scale="1.1 1.1 1.1" rotation="0 -30 0"
+            shadow="cast: true"></a-entity>
+        <a-entity id="tree-7" gltf-model="#tree-model" position="6.936 0.086 12.444" scale="0.8 0.8 0.8"
+            rotation="0 60 0" shadow="cast: true"></a-entity>
+
+        <!-- Back Left Cluster -->
+        <a-entity id="tree-8" gltf-model="#tree-model" position="-15 0 -15" scale="1.2 1.2 1.2" rotation="0 120 0"
+            shadow="cast: true"></a-entity>
+        <a-entity id="tree-9" gltf-model="#tree-model" position="-20 0 -22" scale="1 1 1" rotation="0 90 0"
+            shadow="cast: true"></a-entity>
+
+        <!-- Back Right Cluster (avoiding pool area at 0, -10) -->
+        <a-entity id="tree-2" gltf-model="#tree-model" position="16.378 0 -5" scale="1.2 1.2 1.2" rotation="0 90 0"
+            shadow="cast: true"></a-entity>
+        <a-entity id="tree-10" gltf-model="#tree-model" position="22 0 -12" scale="0.9 0.9 0.9" rotation="0 180 0"
+            shadow="cast: true"></a-entity>
+        <a-entity id="tree-11" gltf-model="#tree-model" position="17.866 0 6.379" scale="1.4 1.4 1.4" rotation="0 200 0"
+            shadow="cast: true"></a-entity>
+        <a-entity id="tree-13" gltf-model="#tree-model" position="5.833 0 -12.217" scale="1.1 1.1 1.1" rotation="0 25 0"
+            shadow="cast: true"></a-entity>
+        <a-entity id="tree-14" gltf-model="#tree-model" position="26.426 0 -6.550" scale="1.3 1.3 1.3" rotation="0 75 0"
+            shadow="cast: true"></a-entity>
+
+        <!-- Side Left and Far Back -->
+        <a-entity id="tree-12" gltf-model="#tree-model" position="-25 0 0" scale="1.1 1.1 1.1" rotation="0 270 0"
+            shadow="cast: true"></a-entity>
+        <a-entity id="tree-15" gltf-model="#tree-model" position="-31.856 0 46.690" scale="1 1 1" rotation="0 45 0"
+            shadow="cast: true"></a-entity>
+        <a-entity id="tree-16" gltf-model="#tree-model" position="-35 0 -5" scale="1.2 1.2 1.2" rotation="0 135 0"
+            shadow="cast: true"></a-entity>
+        <a-entity id="tree-17" gltf-model="#tree-model" position="-1.528 0 -16.238" scale="1.5 1.5 1.5"
+            rotation="0 180 0" shadow="cast: true"></a-entity>
+        <a-entity id="tree-18" gltf-model="#tree-model" position="5.727 0 -17.774" scale="1.3 1.3 1.3"
+            rotation="0 210 0" shadow="cast: true"></a-entity>
+        <a-entity id="tree-19" gltf-model="#tree-model" position="-8.343 0 -16.776" scale="1.4 1.4 1.4"
+            rotation="0 150 0" shadow="cast: true"></a-entity>
+
+        <!-- Far Front scatter -->
+        <a-entity id="tree-20" gltf-model="#tree-model" position="-31.682 0 31.921" scale="1.2 1.2 1.2"
+            rotation="0 10 0" shadow="cast: true"></a-entity>
+        <a-entity id="tree-21" gltf-model="#tree-model" position="25.121 0 11.471" scale="1.1 1.1 1.1"
+            rotation="0 -10 0" shadow="cast: true"></a-entity>
+        <a-entity id="tree-22" gltf-model="#tree-model" position="-18.726 0 27.563" scale="1.6 1.6 1.6"
+            rotation="0 90 0" shadow="cast: true"></a-entity>
+
+        <!-- Deep Forest Perimeter (Extension) -->
+        <a-entity id="tree-23" gltf-model="#tree-model" position="-33.101 0 11.400" scale="1.4 1.4 1.4"
+            rotation="0 30 0" shadow="cast: true"></a-entity>
+        <a-entity id="tree-24" gltf-model="#tree-model" position="-18.402 0 38.169" scale="1.3 1.3 1.3"
+            rotation="0 150 0" shadow="cast: true"></a-entity>
+        <a-entity id="tree-25" gltf-model="#tree-model" position="-31.895 0 37.153" scale="1.5 1.5 1.5"
+            rotation="0 270 0" shadow="cast: true"></a-entity>
+        <a-entity id="tree-26" gltf-model="#tree-model" position="-31.912 0 25" scale="1.2 1.2 1.2" rotation="0 60 0"
+            shadow="cast: true"></a-entity>
+
+        <!-- Far Right Boundary -->
+        <a-entity id="tree-27" gltf-model="#tree-model" position="26.815 0.292 6.440" scale="1.3 1.3 1.3"
+            rotation="0 -45 0" shadow="cast: true"></a-entity>
+        <a-entity id="tree-28" gltf-model="#tree-model" position="26.281 -0.154 -0.298" scale="1.5 1.5 1.5"
+            rotation="0 -135 0" shadow="cast: true"></a-entity>
+        <a-entity id="tree-29" gltf-model="#tree-model" position="25.127 0 -12.478" scale="1.4 1.4 1.4"
+            rotation="0 -90 0" shadow="cast: true"></a-entity>
+        <a-entity id="tree-30" gltf-model="#tree-model" position="17.320 -2.500 12.501" scale="1.2 1.2 1.2"
+            rotation="0 0 0" shadow="cast: true"></a-entity>
+
+        <!-- Deep Back Forest -->
+        <a-entity id="tree-31" gltf-model="#tree-model" position="17.609 0 11.419" scale="1.6 1.6 1.6"
+            rotation="0 180 0" shadow="cast: true"></a-entity>
+        <a-entity id="tree-32" gltf-model="#tree-model" position="17.106 0 1.295" scale="1.5 1.5 1.5" rotation="0 210 0"
+            shadow="cast: true"></a-entity>
+        <a-entity id="tree-33" gltf-model="#tree-model" position="16.677 3.589 -9.517" scale="1.7 1.7 1.7"
+            rotation="0 190 0" shadow="cast: true"></a-entity>
+        <a-entity id="tree-34" gltf-model="#tree-model" position="-19.096 0 32.884" scale="1.4 1.4 1.4"
+            rotation="0 20 0" shadow="cast: true"></a-entity>
+        <a-entity id="tree-35" gltf-model="#tree-model" position="12.721 0 -17.719" scale="1.5 1.5 1.5"
+            rotation="0 -20 0" shadow="cast: true"></a-entity>
+
+        <!-- Front Gate/Entrance Feel -->
+        <a-entity id="tree-36" gltf-model="#tree-model" position="-31.969 0 45" scale="1.3 1.3 1.3" rotation="0 45 0"
+            shadow="cast: true"></a-entity>
+        <a-entity id="tree-37" gltf-model="#tree-model" position="30.326 0 45" scale="1.3 1.3 1.3" rotation="0 -45 0"
+            shadow="cast: true"></a-entity>
+        <a-entity id="tree-38" gltf-model="#tree-model" position="-18.757 0 43.995" scale="0.9 0.9 0.9"
+            rotation="0 10 0" shadow="cast: true"></a-entity>
+        <a-entity id="tree-39" gltf-model="#tree-model" position="-18.624 0 48.636" scale="0.9 0.9 0.9"
+            rotation="0 -10 0" shadow="cast: true"></a-entity>
+
+
+        <!-- ================= ANIMATED POOL ================= -->
+        <!-- 
+           Since the house model is one piece, we add a water plane *manually* 
+           where the pool hole usually is. You may need to adjust these coordinates (x, z) 
+           to fit inside your specific house model's pool area.
+        -->
+        <!-- ================= NATATORIUM (Pool House) ================= -->
+        <!-- Modern structure housing the swimming pool -->
+        <a-entity id="natatorium" position="-30.078 0.1 -1.128" scale="0.4 0.4 0.4">
+
+            <!-- === DECK / FLOOR === -->
+            <!-- 4 Separate pieces to form a rectangle with a hole for the pool (8x12) -->
+            <!-- Total Footprint: 16m (width) x 20m (depth) -->
+
+            <!-- Left Deck -->
+            <a-box position="-6 0.1 0" width="4" height="0.2" depth="20"
+                material="src: #tile-texture; repeat: 2 10; roughness: 0.4" shadow="receive: true"></a-box>
+            <!-- Right Deck -->
+            <a-box position="6 0.1 0" width="4" height="0.2" depth="20"
+                material="src: #tile-texture; repeat: 2 10; roughness: 0.4" shadow="receive: true"></a-box>
+            <!-- Front Deck (Far side) -->
+            <a-box position="0 0.1 -8" width="8" height="0.2" depth="4"
+                material="src: #tile-texture; repeat: 4 2; roughness: 0.4" shadow="receive: true"></a-box>
+            <!-- Back Deck (Near side) -->
+            <a-box position="0 0.1 8" width="8" height="0.2" depth="4"
+                material="src: #tile-texture; repeat: 4 2; roughness: 0.4" shadow="receive: true"></a-box>
+
+            <!-- === THE POOL === -->
+            <a-entity id="pool-water-container" position="0 0.1 0">
+                <!-- Water Surface with vertex animation -->
+                <a-plane width="8" height="12" segments-width="20" segments-height="20" rotation="-90 0 0"
+                    material="src: #water-texture; color: #00aaff; opacity: 0.9; transparent: true; metalness: 0.8; roughness: 0.1"
+                    water-motion="amplitude: 0.05; speed: 2" shadow="receive: true"></a-plane>
+                <!-- Pool Walls (Below water illusion - simple blue box) -->
+                <a-box position="0 -1 0" width="8" depth="12" height="2" material="color: #0066cc; side: back"></a-box>
+            </a-entity>
+
+            <!-- === WALLS & STRUCTURE === -->
+
+            <!-- Left Wall (Solid Concrete Style) -->
+            <a-box position="-7.8 2.5 0" width="0.4" height="5" depth="20"
+                material="src: #concrete-texture; repeat: 10 2" shadow="cast: true; receive: true"></a-box>
+
+            <!-- Right Wall (Glass & Wood Pillars) -->
+            <!-- Pillars -->
+            <a-box position="7.8 2.5 -9.5" width="0.4" height="5" depth="1"
+                material="src: #wood-texture; repeat: 1 2"></a-box>
+            <a-box position="7.8 2.5 -4.75" width="0.4" height="5" depth="1"
+                material="src: #wood-texture; repeat: 1 2"></a-box>
+            <a-box position="7.8 2.5 0" width="0.4" height="5" depth="1"
+                material="src: #wood-texture; repeat: 1 2"></a-box>
+            <a-box position="7.8 2.5 4.75" width="0.4" height="5" depth="1"
+                material="src: #wood-texture; repeat: 1 2"></a-box>
+            <a-box position="7.8 2.5 9.5" width="0.4" height="5" depth="1"
+                material="src: #wood-texture; repeat: 1 2"></a-box>
+
+            <!-- Glass Panes between pillars -->
+            <a-plane position="7.8 2.5 -7.125" width="3.75" height="5" rotation="0 -90 0"
+                material="color: #aaddff; opacity: 0.3; transparent: true; side: double; metalness: 0.9; roughness: 0"></a-plane>
+            <a-plane position="7.8 2.5 -2.375" width="3.75" height="5" rotation="0 -90 0"
+                material="color: #aaddff; opacity: 0.3; transparent: true; side: double; metalness: 0.9; roughness: 0"></a-plane>
+            <a-plane position="7.8 2.5 2.375" width="3.75" height="5" rotation="0 -90 0"
+                material="color: #aaddff; opacity: 0.3; transparent: true; side: double; metalness: 0.9; roughness: 0"></a-plane>
+            <a-plane position="7.8 2.5 7.125" width="3.75" height="5" rotation="0 -90 0"
+                material="color: #aaddff; opacity: 0.3; transparent: true; side: double; metalness: 0.9; roughness: 0"></a-plane>
+
+            <!-- Back Wall (Facing Main House - Large Glass Doors/Open) -->
+            <a-box position="0 4.5 9.8" width="16" height="1" depth="0.4" material="src: #concrete-texture"></a-box>
+            <!-- Header -->
+            <a-box position="-7 2 9.8" width="2" height="4" depth="0.4" material="src: #concrete-texture"></a-box>
+            <!-- Frame -->
+            <a-box position="7 2 9.8" width="2" height="4" depth="0.4" material="src: #concrete-texture"></a-box>
+            <!-- Frame -->
+            <!-- Glass Door -->
+            <a-plane position="0 2 9.8" width="12" height="4"
+                material="color: #aaddff; opacity: 0.2; transparent: true; side: double"></a-plane>
+
+            <!-- Front Wall (Far End - Feature Wall) -->
+            <a-box position="0 2.5 -9.8" width="16" height="5" depth="0.4"
+                material="src: #wall-texture; repeat: 4 2; color: #ddd" shadow="cast: true"></a-box>
+
+            <!-- === ROOF === -->
+            <!-- Main Roof Frame (with cutout for Skylight) -->
+            <a-box position="0 5 0" width="17" height="0.3" depth="21"
+                material="src: #concrete-texture; color: #555; repeat: 4 4" shadow="cast: true"></a-box>
+            <!-- Skylight Glass -->
+            <a-box position="0 5.1 0" width="10" height="0.1" depth="14"
+                material="color: #cceeff; opacity: 0.5; transparent: true; metalness: 0.9; roughness: 0"></a-box>
+
+            <!-- Interior Light (Warm Evening Glow) with Pulsing Animation -->
+            <a-entity light="type: point; color: #ffaa00; intensity: 0.8; distance: 15; decay: 2" position="0 4 0"
+                animation="property: light.intensity; from: 0.7; to: 0.9; dir: alternate; dur: 2000; loop: true"></a-entity>
+            <a-entity light="type: point; color: #0088ff; intensity: 0.5; distance: 10; decay: 2" position="0 1 -5"
+                animation="property: light.intensity; from: 0.4; to: 0.6; dir: alternate; dur: 3000; loop: true"></a-entity>
+
+            <!-- === ANIMATED DECORATIONS === -->
+            <!-- 1. Ceiling Fan (ECS Animation: Rotation) -->
+            <a-entity position="0 4.8 0"
+                animation="property: rotation; to: 0 360 0; loop: true; dur: 1000; easing: linear">
+                <a-cylinder color="#333" height="0.2" radius="0.2"></a-cylinder> <!-- Motor -->
+                <a-box color="#444" position="1 0 0" width="2" height="0.05" depth="0.2"></a-box> <!-- Blade 1 -->
+                <a-box color="#444" position="-1 0 0" width="2" height="0.05" depth="0.2"></a-box> <!-- Blade 2 -->
+                <a-box color="#444" position="0 0 1" width="0.2" height="0.05" depth="2"></a-box> <!-- Blade 3 -->
+                <a-box color="#444" position="0 0 -1" width="0.2" height="0.05" depth="2"></a-box> <!-- Blade 4 -->
+            </a-entity>
+
+            <!-- 2. Pool Float (ECS Animation: Position Bobbing) -->
+            <a-torus position="-2 0.15 2" rotation="90 0 0" radius="0.4" radius-tubular="0.15" color="#ff00aa"
+                material="roughness: 0.2; metalness: 0.1"
+                animation="property: position; to: -2 0.2 2; dir: alternate; dur: 1500; loop: true; easing: easeInOutSine">
+            </a-torus>
+
+        </a-entity>
+
+
+        <!-- ================= LIGHTING ================= -->
+        <!-- Ambient Light (General brightness) -->
+        <a-entity light="type: ambient; color: #ffffff; intensity: 0.8"></a-entity>
+
+        <!-- Sun Light (Directional + Shadows) -->
+        <a-entity light="type: directional; 
+                         color: #fffaee; 
+                         intensity: 2.0; 
+                         castShadow: true; 
+                         shadowMapHeight: 2048; 
+                         shadowMapWidth: 2048; 
+                         shadowCameraTop: 20; 
+                         shadowCameraBottom: -20; 
+                         shadowCameraRight: 20; 
+                         shadowCameraLeft: -20" position="-10 20 10"></a-entity>
+
+        <!-- ================= CAMERA / PLAYER ================= -->
+        <!-- Start higher (5m) but allow adjustment with E (Up) and Q (Down) -->
+        <!-- Start higher (5m) but allow adjustment with E (Up) and Q (Down) -->
+        <a-entity id="rig" position="-20 2.501 30" vertical-controls="speed: 0.3">
+            <a-entity camera look-controls wasd-controls="acceleration: 100" position="-2.467 0 27.740"
+                rotation="0 0 0"></a-entity>
+            <!-- Cursor for clicking interactions -->
+            <a-cursor color="yellow" fuse="true" timeout="1500" scale="0.5 0.5 0.5"></a-cursor>
+        </a-entity>
+
+    </a-scene>
+</body>
+
+</html>
